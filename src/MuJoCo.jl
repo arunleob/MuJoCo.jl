@@ -78,10 +78,10 @@ include("visualiser.jl")
 const MODEL_TYPES = Union{Model, NamedAccess.NamedModel}
 const DATA_TYPES = Union{Data, NamedAccess.NamedData}
 
-import .Visualiser: visualise!
+import .Visualiser: visualise!, BackgroundViz, sync!
 
 export init_data, step!, forward!, timestep, reset!, resetkey!, get_physics_state, set_physics_state!
-export init_visualiser, install_visualiser, visualise!
+export init_visualiser, install_visualiser, visualise!, BackgroundViz, sync!
 
 include("io.jl")
 
@@ -217,9 +217,10 @@ the visualisation features, or run "install_visualiser()".
 - PrettyTables
 - Printf
 - StaticArrays
+- ZMQ
 """
 function init_visualiser()
-    @eval Main using BangBang, FFMPEG, GLFW, Observables, PrettyTables, Printf, StaticArrays
+    @eval Main using BangBang, FFMPEG, GLFW, Observables, PrettyTables, Printf, StaticArrays, ZMQ
     if isdefined(Base, :get_extension)
         @eval Main Base.retry_load_extensions()
     end
@@ -239,10 +240,11 @@ into the current running environment.
 - PrettyTables
 - Printf
 - StaticArrays
+- ZMQ
 """
 function install_visualiser()
     @eval Main import Pkg
-    @eval Main Pkg.add(["BangBang", "FFMPEG", "GLFW", "Observables", "PrettyTables", "Printf", "StaticArrays"])
+    @eval Main Pkg.add(["BangBang", "FFMPEG", "GLFW", "Observables", "PrettyTables", "Printf", "StaticArrays", "ZMQ"])
 end
 
 @static if !isdefined(Base, :get_extension)
@@ -255,7 +257,9 @@ function __init__()
                         @require PrettyTables = "08abe8d2-0d0c-5749-adfa-8a2ac140af0d" begin
                             @require Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7" begin
                                 @require StaticArrays = "90137ffa-7385-5640-81b9-e52037218182" begin
-                                    include("../ext/VisualiserExt/VisualiserExt.jl")
+                                    @require ZMQ = "c2297ded-f4af-51ae-bb23-16f91089e4e1" begin
+                                        include("../ext/VisualiserExt/VisualiserExt.jl")
+                                    end
                                 end
                             end
                         end

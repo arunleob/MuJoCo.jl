@@ -21,6 +21,7 @@ if isdefined(Base, :get_extension)
     using Printf: @printf
     using StaticArrays
     using UnsafeArrays: UnsafeArray
+    import ZMQ
 else
     using ..MuJoCo
     using ..MuJoCo_jll
@@ -37,6 +38,7 @@ else
     using ..Printf: @printf
     using ..StaticArrays
     using ..UnsafeArrays: UnsafeArray
+    import ..ZMQ
 end
 
 
@@ -65,6 +67,8 @@ include("types.jl")
 include("functions.jl")
 include("modes.jl")
 include("defaulthandlers.jl")
+include("ipc.jl")
+include("renderer_main.jl")
 
 include("visualiser.jl")
 

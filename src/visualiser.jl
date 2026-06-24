@@ -61,6 +61,8 @@ Press `F1` for help after running the visualiser to print the available mouse/bu
 
 - `resolution`: a specific initial window resolution, useful for recording videos. Set this to nothing to use default value of 2/3s of the screen size.
 
+- `background`: when `false` (the default) the visualiser runs in-process exactly as before. When `true`, the window is launched in a **separate child Julia process** and `visualise!` returns a [`BackgroundViz`](@ref) handle immediately, leaving the REPL free to run your own loops (e.g. an MPC controller) while the window renders the live state of `data` and stays interactive. Requires `JULIA_NUM_THREADS ≥ 2` for the parent writer task to keep the window live during tight, non-yielding loops; use [`sync!`](@ref) as a manual fallback otherwise. Call `close(viz)` to tear the window down.
+
 # Examples
 
 ```julia
@@ -92,7 +94,64 @@ visualise!(model, data, controller=ctrl!, trajectories = states)
 """
 function visualise! end
 
-export RendererContext, VisualiserOption, VisualiserCamera, VisualiserFigure, VisualiserScene, VisualiserPerturb, test_visualiser, visualise!
+"""
+    BackgroundViz
+
+Handle returned by `visualise!(m, d; background=true)`.
+
+It owns a separate child Julia process that runs the MuJoCo/GLFW window and renders the
+live state of the user's simulation, plus a parent-side writer task that streams the state
+to that child at ~60 Hz over ZMQ. The user's REPL stays free to run their own loops (e.g.
+MPC) while the window renders and stays interactive.
+
+The fields are populated by the `VisualiserExt` extension and are considered internal; the
+public interface is:
+
+- [`sync!`](@ref) — force an immediate push of the current state to the window.
+- `Base.close(viz)` — tear down the child process, writer task and temp files.
+- `Base.isopen(viz)` — whether the window/child is still alive.
+
+See also [`visualise!`](@ref).
+"""
+mutable struct BackgroundViz
+    process      # Base.Process running the child renderer
+    stdin_pipe   # write-end of the child's stdin, held open as a liveness pipe
+    ctx          # ZMQ.Context
+    state_socket # ZMQ PUB socket: parent -> child state stream
+    input_socket # ZMQ SUB socket: child -> parent heartbeat/close/input
+    writer_task  # Threads.@spawn task that mj_getStates and PUBs
+    model        # Model (source of truth, owned by the user)
+    data         # Data  (source of truth, owned by the user)
+    spec::Int    # mjtState bitmask used for (de)serialisation
+    nstate::Int  # length of the state vector for this model+spec
+    seq::Base.RefValue{UInt64} # monotonic frame counter
+    endpoint::String # ZMQ endpoint for the state stream
+    input_endpoint::String # ZMQ endpoint for the input stream
+    mjb_path::String # temp .mjb file used for the one-time model handshake
+    log_path::String # child stdout/stderr log file
+    rate_hz::Float64 # target publish rate of the writer task
+    lock::ReentrantLock # guards socket access shared by writer task + sync!
+    closed::Base.RefValue{Bool}
+
+    BackgroundViz() = new()
+end
+
+"""
+    sync!(viz::BackgroundViz, m::Model, d::Data)
+
+Force an immediate, explicit push of the current state of `d` to the background visualiser
+window, bypassing the periodic writer task. Useful when `JULIA_NUM_THREADS == 1` (so the
+writer task cannot run during a tight loop) or when frame-exact updates matter.
+
+Requires the visualiser extension to be loaded (see [`init_visualiser`](@ref)).
+"""
+function sync! end
+
+# Internal entrypoint executed inside the child renderer process. The method is provided by
+# the `VisualiserExt` extension; the child bootstrap calls it after loading the extension.
+function _bg_child_entry end
+
+export RendererContext, VisualiserOption, VisualiserCamera, VisualiserFigure, VisualiserScene, VisualiserPerturb, test_visualiser, visualise!, BackgroundViz, sync!
 
 end
 
